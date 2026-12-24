@@ -48,6 +48,34 @@ function rewrite(
 
 const withoutMarkers = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, child) => (key === "cache_control" ? undefined : child)));
 
+for (const replayed of [false, true]) {
+  test(`applies the selected effort to ${replayed ? "replayed" : "new"} system messages`, () => {
+    const environment = { role: "system", content: [text("environment")], output_config: { effort: "medium" } };
+    const wire = [
+      { role: "user", content: [text("one")] },
+      environment,
+      { role: "assistant", content: [text("reply")] },
+      { role: "user", content: [text("two")] },
+      { role: "system", content: [], output_config: { effort: "medium" } },
+    ];
+    const snapshot = replayed ? [environment] : undefined;
+    const rewriteAt = (output_config?: { effort: string }) =>
+      JSON.parse(
+        rewriteInitialRequest(
+          Buffer.from(JSON.stringify({ messages: wire, output_config })),
+          framesFor(wire),
+          snapshot,
+          [],
+        ).toString("utf8"),
+      ).messages.flatMap((message: { output_config?: { effort: string } }) => message.output_config?.effort ?? []);
+
+    assert.deepEqual(rewriteAt({ effort: "high" }), ["high", "high"]);
+    assert.deepEqual(rewriteAt({ effort: "low" }), ["low", "low"]);
+    assert.deepEqual(rewriteAt(), ["medium", "medium"]);
+    assert.equal(environment.output_config.effort, "medium");
+  });
+}
+
 test("stabilizes Claude Code's native replay reminders and cache breakpoint", () => {
   const initialSystemMessages = [
     {

@@ -656,6 +656,7 @@ function withoutCacheControl(value: unknown): unknown {
 interface NativeRequestMessage {
   role?: string;
   content?: unknown;
+  output_config?: { effort?: unknown };
 }
 
 function requestMessages(body: Buffer | undefined): NativeRequestMessage[] | undefined {
@@ -994,6 +995,15 @@ function withDateReminderAtEnd(messages: NativeRequestMessage[]): NativeRequestM
   return [...output, { role: "system", content: newest }];
 }
 
+function applySelectedEffort(messages: NativeRequestMessage[], effort: unknown): void {
+  if (effort === undefined) return;
+  for (const message of messages) {
+    if (message.output_config?.effort !== undefined) {
+      message.output_config = { ...message.output_config, effort };
+    }
+  }
+}
+
 export function rewriteInitialRequest(
   body: Buffer,
   frames: NativeFrame[],
@@ -1002,6 +1012,7 @@ export function rewriteInitialRequest(
 ): Buffer {
   const payload = JSON.parse(body.toString("utf8")) as {
     messages?: NativeRequestMessage[];
+    output_config?: { effort?: unknown };
     system?: unknown;
   };
   let messages = payload.messages;
@@ -1031,6 +1042,7 @@ export function rewriteInitialRequest(
     normalizeLeadingSystemCache(payload.system);
   }
   if (initialSystemMessages?.length || nativeSystemInjections) setReplayCacheBreakpoints(messages!);
+  if (messages) applySelectedEffort(messages, payload.output_config?.effort);
 
   return Buffer.from(JSON.stringify(payload));
 }
